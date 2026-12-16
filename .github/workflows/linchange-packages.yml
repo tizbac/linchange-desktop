@@ -109,6 +109,7 @@ jobs:
             libkf6coreaddons-dev libkf6dbusaddons-dev libkf6guiaddons-dev \
             libkf6archive-dev libkdsingleapplication-qt6-dev \
             libssl-dev zlib1g-dev libsqlite3-dev libp11-dev \
+            libdbus-1-dev libglib2.0-dev \
             libfuse3-dev nlohmann-json3-dev
       - uses: actions/checkout@v4
         with:
