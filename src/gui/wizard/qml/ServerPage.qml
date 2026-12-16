@@ -29,7 +29,7 @@ ColumnLayout {
     }
 
     EnforcedPlainTextLabel {
-        text: qsTr("Enter the link to your %1 web interface from the browser or the link to a folder shared with you.").arg(root.controller.appName)
+        text: qsTr("Enter the address of your %1 server, for example https://mail.example.com.").arg(root.controller.appName)
         color: root.hintTextColor
         font.pixelSize: Style.pixelSize + 2
         Layout.fillWidth: true

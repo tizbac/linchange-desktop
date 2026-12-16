@@ -1061,6 +1061,9 @@ void User::slotRefreshUserStatus()
 
 void User::slotRefreshNotifications()
 {
+    // linchange has no Nextcloud notifications, calls or Talk; polling the OCS
+    // endpoint would only produce HTML parse errors in the log.
+    return;
     static auto debugCallNotificationShown = false;
     if (!debugCallNotificationShown) {
         debugCallNotificationShown = showDebugCallNotification(_account);

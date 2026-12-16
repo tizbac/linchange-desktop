@@ -29,7 +29,7 @@ ColumnLayout {
     EnforcedPlainTextLabel {
         text: root.controller.publicShareSetup
               ? qsTr("Enter the share password if the link is password protected.")
-              : qsTr("Enter the username and password for this server.")
+              : qsTr("Enter your account address and an application password from Profile → Application passwords.")
         color: root.hintTextColor
         font.pixelSize: Style.pixelSize + 2
         Layout.fillWidth: true
@@ -41,7 +41,7 @@ ColumnLayout {
         Layout.topMargin: 10
         text: root.controller.basicAuthUser
         enabled: !root.controller.busy
-        placeholderText: qsTr("Username")
+        placeholderText: root.controller.publicShareSetup ? qsTr("Username") : qsTr("Account address")
         selectByMouse: true
         onTextEdited: root.controller.basicAuthUser = text
         onAccepted: root.controller.submitBasicAuth()
@@ -51,7 +51,7 @@ ColumnLayout {
         Layout.fillWidth: true
         text: root.controller.basicAuthPassword
         enabled: !root.controller.busy
-        placeholderText: qsTr("Password")
+        placeholderText: root.controller.publicShareSetup ? qsTr("Password") : qsTr("Application password")
         echoMode: TextInput.Password
         selectByMouse: true
         onTextEdited: root.controller.basicAuthPassword = text

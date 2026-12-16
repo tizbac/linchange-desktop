@@ -71,8 +71,6 @@ constexpr auto dummyAuthTypeC = "dummy";
 constexpr auto httpAuthTypeC = "http";
 constexpr auto webflowAuthTypeC = "webflow";
 constexpr auto shibbolethAuthTypeC = "shibboleth";
-constexpr auto httpAuthPrefix = "http_";
-constexpr auto webflowAuthPrefix = "webflow_";
 
 constexpr auto networkProxyPasswordKeychainKeySuffixC = "_proxy_password";
 
@@ -622,39 +620,9 @@ AccountPtr AccountManager::loadAccountHelper(QSettings &settings)
         acc->setUrl(urlConfig.toUrl());
     }
 
-    // Public share links always use HTTP Basic authentication. They must not be
-    // migrated to webflow, even if an earlier client version already persisted
-    // the account with the webflow auth type.
-    if (acc->isPublicShareLink()) {
-        if (authType == QLatin1String(webflowAuthTypeC)) {
-            authType = QLatin1String(httpAuthTypeC);
-            acc->_settingsMap.insert(QLatin1String(authTypeC), authType);
-
-            const auto settingsChildKeys = settings.childKeys();
-            for (const auto &key : settingsChildKeys) {
-                if (!key.startsWith(webflowAuthPrefix)) {
-                    continue;
-                }
-
-                const auto newkey = QString::fromLatin1(httpAuthPrefix).append(key.mid(QString::fromLatin1(webflowAuthPrefix).size()));
-                acc->_settingsMap.insert(newkey, settings.value(key));
-            }
-        }
-    } else if (authType == QLatin1String(httpAuthTypeC)) {
-        // Migrate to webflow
-        authType = webflowAuthTypeC;
-        acc->_settingsMap.insert(QLatin1String(authTypeC), authType);
-
-        const auto settingsChildKeys = settings.childKeys();
-        for (const auto &key : settingsChildKeys) {
-            if (!key.startsWith(httpAuthPrefix)) {
-                continue;
-            }
-
-            const auto newkey = QString::fromLatin1(webflowAuthPrefix).append(key.mid(5));
-            acc->_settingsMap.insert(newkey, settings.value(key));
-        }
-    }
+    // linchange signs in with HTTP Basic and an application password, so a
+    // stored account stays on the "http" auth type instead of being migrated
+    // to the Nextcloud browser login flow.
 
     qCInfo(lcAccountManager) << "Account for" << acc->url() << "using auth type" << authType;
 

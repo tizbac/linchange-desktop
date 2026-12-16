@@ -141,11 +141,10 @@ QString Account::davPathRoot() const
 
 QString Account::davPathRootForUser(const QString &davUser) const
 {
-    if (_isPublicLink) {
-        return QStringLiteral("/public.php/webdav");
-    } else {
-        return davPathBase() + QLatin1Char('/') + davUser;
-    }
+    Q_UNUSED(davUser)
+    // linchange serves every account's drive at one authenticated WebDAV
+    // root; the credentials name the account, so no user segment is added.
+    return davPathBase();
 }
 
 void Account::setSharedThis(AccountPtr sharedThis)
@@ -156,7 +155,7 @@ void Account::setSharedThis(AccountPtr sharedThis)
 
 QString Account::davPathBase()
 {
-    return QStringLiteral("/remote.php/dav/files");
+    return QStringLiteral("/webdav");
 }
 
 AccountPtr Account::sharedFromThis()
@@ -748,27 +747,11 @@ void Account::slotHandleSslErrors(QNetworkReply *reply, QList<QSslError> errors)
 
 void Account::slotCredentialsFetched()
 {
-    if (_davUser.isEmpty()) {
-        qCDebug(lcAccount) << "User id not set. Fetch it.";
-        const auto fetchUserNameJob = new JsonApiJob(sharedFromThis(), QStringLiteral("/ocs/v1.php/cloud/user"));
-        connect(fetchUserNameJob, &JsonApiJob::jsonReceived, this, [this, fetchUserNameJob](const QJsonDocument &json, int statusCode) {
-            fetchUserNameJob->deleteLater();
-            if (statusCode != 100) {
-                qCWarning(lcAccount) << "Could not fetch user id. Login will probably not work.";
-                Q_EMIT credentialsFetched(_credentials.data());
-                return;
-            }
-
-            const auto objData = json.object().value("ocs").toObject().value("data").toObject();
-            const auto userId = objData.value("id").toString("");
-            setDavUser(userId);
-            Q_EMIT credentialsFetched(_credentials.data());
-        });
-        fetchUserNameJob->start();
-        return;
+    // linchange has no OCS user endpoint: the Basic credentials already name
+    // the account, so that address is the DAV user.
+    if (_davUser.isEmpty() && _credentials) {
+        setDavUser(_credentials->user());
     }
-
-    qCDebug(lcAccount) << "User id already fetched.";
     Q_EMIT credentialsFetched(_credentials.data());
 }
 

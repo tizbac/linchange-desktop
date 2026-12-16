@@ -5,22 +5,22 @@
 # keep the application name and short name the same or different for dev and prod build
 # or some migration logic will behave differently for each build
 if(NEXTCLOUD_DEV)
-    set( APPLICATION_NAME       "NextcloudDev" )
-    set( APPLICATION_SHORTNAME  "NextcloudDev" )
-    set( APPLICATION_EXECUTABLE "nextclouddev" )
-    set( APPLICATION_ICON_NAME  "Nextcloud" )
+    set( APPLICATION_NAME       "LinchangeDev" )
+    set( APPLICATION_SHORTNAME  "LinchangeDev" )
+    set( APPLICATION_EXECUTABLE "linchange-dev" )
+    set( APPLICATION_ICON_NAME  "Linchange" )
 else()
-    set( APPLICATION_NAME       "Nextcloud" )
-    set( APPLICATION_SHORTNAME  "Nextcloud" )
-    set( APPLICATION_EXECUTABLE "nextcloud" )
+    set( APPLICATION_NAME       "Linchange" )
+    set( APPLICATION_SHORTNAME  "Linchange" )
+    set( APPLICATION_EXECUTABLE "linchange-desktop" )
     set( APPLICATION_ICON_NAME  "${APPLICATION_SHORTNAME}" )
 endif()
 
 set( APPLICATION_CONFIG_NAME "${APPLICATION_EXECUTABLE}" )
-set( APPLICATION_DOMAIN     "nextcloud.com" )
-set( APPLICATION_VENDOR     "Nextcloud GmbH" )
-set( APPLICATION_UPDATE_URL "https://updates.nextcloud.org/client/" CACHE STRING "URL for updater" )
-set(APPLICATION_SPARKLE_PUBLIC_ED_KEY "c3RcfDWDayvsYSZW8FhZN1UOJhvPVN30zleb4zOqbtU=" CACHE STRING "Base64-encoded Sparkle EdDSA public key for macOS updates")
+set( APPLICATION_DOMAIN     "linchange.example" )
+set( APPLICATION_VENDOR     "Linchange" )
+set( APPLICATION_UPDATE_URL "" CACHE STRING "URL for updater (empty: Linchange ships no updater)" )
+set(APPLICATION_SPARKLE_PUBLIC_ED_KEY "" CACHE STRING "Base64-encoded Sparkle EdDSA public key for macOS updates (unused by Linchange)")
 set( APPLICATION_HELP_URL   "" CACHE STRING "URL for the help menu" )
 
 # Default macOS builds (Nextcloud + NextcloudDev) use the Icon Composer (.icon)
@@ -71,8 +71,8 @@ if(APPLE)
         # Restore the macOS-specific (squircle) icon for the default builds so the
         # legacy pipeline emits Nextcloud-macOS.icns rather than the generic logo.
         # Branded builds keep their own ${APPLICATION_ICON_NAME}-icon.svg.
-        if((APPLICATION_NAME STREQUAL "Nextcloud" OR NEXTCLOUD_DEV)
-           AND EXISTS "${CMAKE_SOURCE_DIR}/theme/colored/Nextcloud-macOS-icon.svg")
+        if((APPLICATION_NAME STREQUAL "Linchange")
+           AND EXISTS "${CMAKE_SOURCE_DIR}/theme/colored/Linchang-macOS-icon.svg")
             set(APPLICATION_ICON_NAME "Nextcloud-macOS")
             message(STATUS "Using macOS-specific application icon: ${APPLICATION_ICON_NAME}")
         endif()
@@ -82,14 +82,14 @@ endif()
 set( APPLICATION_ICON_SET   "SVG" )
 set( APPLICATION_SERVER_URL "" CACHE STRING "URL for the server to use. If entered, the UI field will be pre-filled with it" )
 set( APPLICATION_SERVER_URL_ENFORCE ON ) # If set and APPLICATION_SERVER_URL is defined, the server can only connect to the pre-defined URL
-set( APPLICATION_REV_DOMAIN "com.nextcloud.desktopclient" )
-set( APPLICATION_REV_DOMAIN_DBUS "desktopclient.nextcloud.com" )
-set( DEVELOPMENT_TEAM "NKUJUXUJ3B" CACHE STRING "Apple Development Team ID" )
-set( APPLICATION_VIRTUALFILE_SUFFIX "nextcloud" CACHE STRING "Virtual file suffix (not including the .)")
+set( APPLICATION_REV_DOMAIN "com.linchange.desktopclient" )
+set( APPLICATION_REV_DOMAIN_DBUS "desktopclient.linchange.example" )
+set( DEVELOPMENT_TEAM "" CACHE STRING "Apple Development Team ID (none for Linchange)" )
+set( APPLICATION_VIRTUALFILE_SUFFIX "linchange" CACHE STRING "Virtual file suffix (not including the .)")
 set( APPLICATION_OCSP_STAPLING_ENABLED OFF )
 set( APPLICATION_FORBID_BAD_SSL OFF )
 
-set( LINUX_PACKAGE_SHORTNAME "nextcloud" )
+set( LINUX_PACKAGE_SHORTNAME "linchange" )
 set( LINUX_APPLICATION_ID "${APPLICATION_REV_DOMAIN}.${LINUX_PACKAGE_SHORTNAME}")
 if(LINUX)
     set( APPLICATION_ICON_NAME "${LINUX_APPLICATION_ID}" )
@@ -103,8 +103,8 @@ set( MAC_INSTALLER_BACKGROUND_FILE "${CMAKE_SOURCE_DIR}/admin/osx/installer-back
 # set( THEME_INCLUDE          "${OEM_THEME_DIR}/mytheme.h" )
 # set( APPLICATION_LICENSE    "${OEM_THEME_DIR}/license.txt )
 
-## Updater options
-option( BUILD_UPDATER "Build updater" ON )
+## Updater options: Linchange does not publish client updates.
+option( BUILD_UPDATER "Build updater" OFF )
 
 option( WITH_PROVIDERS "Build with providers list" ON )
 

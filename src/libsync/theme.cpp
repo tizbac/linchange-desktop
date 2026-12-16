@@ -146,7 +146,7 @@ QString Theme::statusHeaderText(SyncResult::Status status) const
 
 bool Theme::isBranded() const
 {
-    return (appNameGUI() != QStringLiteral("Nextcloud") && NEXTCLOUD_DEV == 0);
+    return (appNameGUI() != QStringLiteral("Linchange") && NEXTCLOUD_DEV == 0);
 }
 
 QString Theme::appNameGUI() const
@@ -607,7 +607,12 @@ bool Theme::monoIconsAvailable() const
 
 QString Theme::updateCheckUrl() const
 {
+#ifdef APPLICATION_UPDATE_URL
     return APPLICATION_UPDATE_URL;
+#else
+    // Linchange ships no updater; the macro is undefined when the URL is empty.
+    return QString();
+#endif
 }
 
 qint64 Theme::newBigFolderSizeLimit() const

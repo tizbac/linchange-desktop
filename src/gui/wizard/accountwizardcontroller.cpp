@@ -827,26 +827,13 @@ void AccountWizardController::submitBasicAuth()
         return;
     }
 
-    auto *fetchUserNameJob = new JsonApiJob(_account, QStringLiteral("/ocs/v1.php/cloud/user"), this);
-    connect(fetchUserNameJob, &JsonApiJob::jsonReceived, this, [this, fetchUserNameJob](const QJsonDocument &json, int statusCode) {
-        if (statusCode != 100) {
-            qCWarning(lcAccountWizardController) << "Could not fetch username.";
-        }
-
-        fetchUserNameJob->deleteLater();
-
-        const auto objData = json.object().value("ocs"_L1).toObject().value("data"_L1).toObject();
-        const auto userId = objData.value("id"_L1).toString(QString());
-        const auto displayName = objData.value("display-name"_L1).toString(QString());
-        _account->setDavUser(userId);
-        _account->setDavDisplayName(displayName);
-        setUserDisplayName(displayName.isEmpty() ? userId : displayName);
-        setAvatarUrl({});
-        fetchUserAvatar();
-
-        testOwnCloudConnect();
-    });
-    fetchUserNameJob->start();
+    // linchange has no OCS user endpoint: the account address the user typed
+    // is the DAV user, and the application password authenticates it.
+    _account->setDavUser(_basicAuthUser);
+    _account->setDavDisplayName(_basicAuthUser);
+    setUserDisplayName(_basicAuthUser);
+    setAvatarUrl({});
+    testOwnCloudConnect();
 }
 
 void AccountWizardController::startServerCheck(const QUrl &serverUrl)
@@ -958,7 +945,7 @@ void AccountWizardController::slotFoundServer(const QUrl &url, const QJsonObject
     }
 
     setServerDisplayName(url.host());
-    setAuthStatusText(tr("Preparing browser login") + QStringLiteral("…"));
+    setAuthStatusText(tr("Checking account access") + QStringLiteral("…"));
 
     if (_account->isPublicShareLink()) {
         setPublicShareSetup(true);
@@ -1004,22 +991,12 @@ void AccountWizardController::slotNoServerFoundTimeout(const QUrl &url)
 
 void AccountWizardController::slotDetermineAuthType()
 {
-    auto *job = new DetermineAuthTypeJob(_account, this);
-    connect(job, &DetermineAuthTypeJob::authType, this, [this](DetermineAuthTypeJob::AuthType type) {
-        switch (type) {
-        case DetermineAuthTypeJob::LoginFlowV2:
-            startFlow2Auth();
-            break;
-        case DetermineAuthTypeJob::Basic:
-        case DetermineAuthTypeJob::NoAuthType:
-            setBusy(false);
-            setAuthStatusText({});
-            setErrorText({});
-            setCurrentStep(BasicAuthStep);
-            break;
-        }
-    });
-    job->start();
+    // linchange only supports Basic auth with an application password. The
+    // server check already proved the WebDAV root; go straight to the form.
+    setBusy(false);
+    setAuthStatusText({});
+    setErrorText({});
+    setCurrentStep(BasicAuthStep);
 }
 
 void AccountWizardController::startFlow2Auth()
@@ -1135,31 +1112,17 @@ void AccountWizardController::connectToAuthenticatedAccount(const QString &url, 
     setErrorText({});
     setAuthStatusText(tr("Checking account access") + QStringLiteral("…"));
 
-    auto *credentials = new WebFlowCredentials(user, appPassword, _clientSslCertificate, _clientSslKey, _clientSslCaCertificates);
+    auto *credentials = new HttpCredentialsGui(user, appPassword, QByteArray(), QByteArray());
     _account->setCredentials(credentials);
     credentials->persist();
 
-    auto *fetchUserNameJob = new JsonApiJob(_account, QStringLiteral("/ocs/v1.php/cloud/user"), this);
-    connect(fetchUserNameJob, &JsonApiJob::jsonReceived, this, [this, fetchUserNameJob, url](const QJsonDocument &json, int statusCode) {
-        if (statusCode != 100) {
-            qCWarning(lcAccountWizardController) << "Could not fetch username.";
-        }
-
-        fetchUserNameJob->deleteLater();
-
-        const auto objData = json.object().value("ocs"_L1).toObject().value("data"_L1).toObject();
-        const auto userId = objData.value("id"_L1).toString(QString());
-        const auto displayName = objData.value("display-name"_L1).toString(QString());
-        _account->setDavUser(userId);
-        _account->setDavDisplayName(displayName);
-        setUserDisplayName(displayName.isEmpty() ? userId : displayName);
-        setServerUrl(url);
-        setAvatarUrl({});
-        fetchUserAvatar();
-
-        testOwnCloudConnect();
-    });
-    fetchUserNameJob->start();
+    // linchange has no OCS endpoint; the entered address is the DAV user.
+    _account->setDavUser(user);
+    _account->setDavDisplayName(user);
+    setUserDisplayName(user);
+    setServerUrl(url);
+    setAvatarUrl({});
+    testOwnCloudConnect();
 }
 
 void AccountWizardController::testOwnCloudConnect()
@@ -1213,9 +1176,7 @@ void AccountWizardController::slotAuthError(QNetworkReply *reply)
     }
 
     setBusy(false);
-    if (_currentStep != BasicAuthStep) {
-        setCurrentStep(BrowserAuthStep);
-    }
+    setCurrentStep(BasicAuthStep);
     setErrorText(errorMessage);
 }
 
@@ -1226,32 +1187,10 @@ void AccountWizardController::completeAuthentication()
     initialiseLocalSyncFolder();
     fetchRootFolderSize();
 
-    // Load capabilities before choosing, so a server enforced mode is honored; fall back on failure.
-    _syncModeChosen = false;
+    // linchange publishes no OCS capabilities, so choose the sync mode now.
+    _syncModeChosen = true;
     discardCapabilitiesJob();
-    auto *capabilitiesJob = new JsonApiJob(_account, QStringLiteral("ocs/v1.php/cloud/capabilities"), this);
-    _capabilitiesJob = capabilitiesJob;
-    capabilitiesJob->setTimeout(10 * 1000);
-    const auto choose = [this] {
-        if (_syncModeChosen) {
-            return;
-        }
-        _syncModeChosen = true;
-        discardCapabilitiesJob();
-        chooseSyncModeAfterCapabilities();
-    };
-    connect(capabilitiesJob, &JsonApiJob::jsonReceived, this, [this, choose](const QJsonDocument &json, int statusCode) {
-        if (statusCode == 100) {
-            const auto caps =
-                json.object().value(QStringLiteral("ocs")).toObject().value(QStringLiteral("data")).toObject().value(QStringLiteral("capabilities")).toObject();
-            _account->setCapabilities(caps.toVariantMap());
-        }
-        choose();
-    });
-    connect(capabilitiesJob, &AbstractNetworkJob::networkError, this, [choose] {
-        choose();
-    });
-    capabilitiesJob->start();
+    chooseSyncModeAfterCapabilities();
 }
 
 void AccountWizardController::chooseSyncModeAfterCapabilities()
@@ -1298,31 +1237,8 @@ void AccountWizardController::chooseSyncModeAfterCapabilities()
 
 void AccountWizardController::fetchUserAvatar()
 {
-    if (!_account || _account->davUser().isEmpty() || _account->isPublicShareLink()) {
-        return;
-    }
-
-    auto avatarSize = 80;
-    if (Theme::isHidpi()) {
-        avatarSize *= 2;
-    }
-
-    const auto avatarJob = new AvatarJob(_account, _account->davUser(), avatarSize, this);
-    avatarJob->setTimeout(20 * 1000);
-    connect(avatarJob, &AvatarJob::avatarPixmap, this, [this](const QImage &avatarImage) {
-        if (avatarImage.isNull()) {
-            return;
-        }
-
-        _account->setAvatar(avatarImage);
-
-        QByteArray pngData;
-        QBuffer pngBuffer(&pngData);
-        pngBuffer.open(QIODevice::WriteOnly);
-        AvatarJob::makeCircularAvatar(avatarImage).save(&pngBuffer, "PNG");
-        setAvatarUrl(QStringLiteral("data:image/png;base64,") + QString::fromLatin1(pngData.toBase64()));
-    });
-    avatarJob->start();
+    // linchange has no avatar endpoint; the wizard keeps the initials avatar.
+    setAvatarUrl({});
 }
 
 void AccountWizardController::fetchRootFolderSize()

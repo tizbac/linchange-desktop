@@ -93,12 +93,8 @@ void ConnectionValidator::systemProxyLookupDone(const QNetworkProxy &proxy)
 
 void ConnectionValidator::slotCheckRedirectCostFreeUrl()
 {
-    const auto checkJob = new CheckRedirectCostFreeUrlJob(_account, this);
-    checkJob->setTimeout(timeoutToUseMsec);
-    checkJob->setIgnoreCredentialFailure(true);
-    connect(checkJob, &CheckRedirectCostFreeUrlJob::timeout, this, &ConnectionValidator::slotJobTimeout);
-    connect(checkJob, &CheckRedirectCostFreeUrlJob::jobFinished, this, &ConnectionValidator::slotCheckRedirectCostFreeUrlFinished);
-    checkJob->start();
+    // linchange has no /index.php/204 index; the WebDAV root is the check.
+    slotCheckServerAndAuth();
 }
 
 void ConnectionValidator::slotCheckServerAndAuth()
@@ -287,11 +283,9 @@ void ConnectionValidator::slotAuthFailed(QNetworkReply *reply)
 void ConnectionValidator::slotAuthSuccess()
 {
     _errors.clear();
-    if (!_isCheckingServerAndAuth) {
-        reportResult(Connected);
-        return;
-    }
-    checkServerCapabilities();
+    // linchange publishes no OCS capabilities, terms of service or user
+    // profile. A reachable, authenticated WebDAV root is the whole check.
+    reportResult(Connected);
 }
 
 void ConnectionValidator::checkServerCapabilities()

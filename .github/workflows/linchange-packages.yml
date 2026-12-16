@@ -1,0 +1,168 @@
+# Linchange desktop client packages.
+#
+# Builds the forked client on Windows (Craft) and on three Linux targets:
+# Ubuntu 24.04, Debian Trixie and Arch Linux. Every job uploads its package
+# artifacts; nothing is signed or uploaded to a Nextcloud update server.
+name: Linchange packages
+on:
+  push:
+    branches: ["master", "main"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Windows package
+    runs-on: windows-2022
+    env:
+      CRAFT_TARGET: windows-msvc2022_64-cl
+      CRAFT_MASTER_LOCATION: ${{ github.workspace }}\CraftMaster
+      CRAFT_MASTER_CONFIG: ${{ github.workspace }}\craftmaster.ini
+      PYTHON_VERSION: "3.12"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Build with Craft
+        shell: pwsh
+        run: |
+          if (!(Test-Path $env:CRAFT_MASTER_LOCATION)) {
+            git clone --depth=1 https://github.com/KDE/craftmaster.git $env:CRAFT_MASTER_LOCATION
+          }
+          function craft() {
+            python "$env:CRAFT_MASTER_LOCATION\CraftMaster.py" --config "$env:CRAFT_MASTER_CONFIG" --target $env:CRAFT_TARGET -c $args
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          craft --add-blueprint-repository "https://github.com/nextcloud/craft-blueprints-kde.git|stable-35.0-qt-6.11.2|"
+          craft --add-blueprint-repository "https://github.com/nextcloud/craft-blueprints-nextcloud.git|stable-35.0-qt-6.11.2|"
+          craft --install-deps nextcloud-client
+          craft libs/qt6/qthttpserver
+          craft --src-dir ${{ github.workspace }} nextcloud-client
+
+      - name: Collect the executable and its DLLs
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item "${{ env.CRAFT_TARGET }}\bin\linchange-desktop.exe" -Destination dist
+          Get-ChildItem "${{ env.CRAFT_TARGET }}\bin\*.dll" | Copy-Item -Destination dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linchange-windows
+          path: dist/
+          if-no-files-found: error
+
+  ubuntu:
+    name: Ubuntu 24.04 package
+    runs-on: ubuntu-latest
+    container:
+      # Qt 6.10 is newer than Ubuntu 24.04 ships; this image provides the Qt
+      # (and KDE) development files the client requires while the runner stays
+      # a normal Ubuntu 24.04 GitHub runner.
+      image: ghcr.io/nextcloud/continuous-integration-client-qt6:client-sid-6.10.2-4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: Configure and compile
+        run: |
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_TESTING=OFF \
+            -DBUILD_UPDATER=OFF \
+            -DQT_MAJOR_VERSION=6 \
+            -DCMAKE_INSTALL_PREFIX=/usr
+          cmake --build build
+      - name: Package
+        run: |
+          ./admin/linchange/package.sh deb build
+          ./admin/linchange/package.sh tgz build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linchange-ubuntu-24.04
+          path: artifacts/
+          if-no-files-found: error
+
+  debian:
+    name: Debian Trixie package
+    runs-on: ubuntu-latest
+    container:
+      image: debian:trixie
+    steps:
+      - name: Install build dependencies
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            ca-certificates git cmake ninja-build g++ pkg-config dpkg-dev \
+            extra-cmake-modules \
+            qt6-base-dev qt6-base-dev-tools qt6-declarative-dev qt6-svg-dev \
+            qt6-websockets-dev qt6-tools-dev qt6-tools-dev-tools \
+            libkf6coreaddons-dev libkf6dbusaddons-dev libkf6guiaddons-dev \
+            libkf6archive-dev libkdsingleapplication-qt6-dev \
+            libssl-dev zlib1g-dev libsqlite3-dev libp11-dev \
+            libfuse3-dev nlohmann-json3-dev
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: Configure and compile
+        run: |
+          # Debian Trixie ships Qt 6.8; the fork's code builds against it.
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_TESTING=OFF \
+            -DBUILD_UPDATER=OFF \
+            -DQT_MAJOR_VERSION=6 \
+            -DREQUIRED_QT_VERSION=6.8.0 \
+            -DCMAKE_INSTALL_PREFIX=/usr
+          cmake --build build
+      - name: Package
+        run: |
+          ./admin/linchange/package.sh deb build
+          ./admin/linchange/package.sh tgz build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linchange-debian-trixie
+          path: artifacts/
+          if-no-files-found: error
+
+  arch:
+    name: Arch Linux package
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux/archlinux:latest
+    steps:
+      - name: Install build dependencies
+        run: |
+          pacman -Sy --noconfirm --needed \
+            base-devel git cmake ninja extra-cmake-modules \
+            qt6-base qt6-svg qt6-tools qt6-websockets qt6-declarative qt6-5compat \
+            karchive kdsingleapplication libp11 openssl zlib sqlite inotify-tools
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: Configure and compile
+        run: |
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_TESTING=OFF \
+            -DBUILD_UPDATER=OFF \
+            -DQT_MAJOR_VERSION=6 \
+            -DCMAKE_INSTALL_PREFIX=/usr
+          cmake --build build
+      - name: Package
+        run: |
+          ./admin/linchange/package.sh arch build
+          ./admin/linchange/package.sh tgz build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linchange-arch
+          path: artifacts/
+          if-no-files-found: error

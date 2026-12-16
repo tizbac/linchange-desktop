@@ -10,7 +10,7 @@
 #include "common/filesystembase.h"
 #include "configfile.h"
 #include "creds/abstractcredentials.h"
-#include "creds/webflowcredentials.h"
+#include "creds/httpcredentialsgui.h"
 #include "folder.h"
 #include "folderman.h"
 #include "networkjobs.h"
@@ -125,7 +125,7 @@ bool AccountSetupFromCommandLineJob::handleAccountSetupFromCommandLine()
         }
     }
 
-    const auto credentials = new WebFlowCredentials(_userId, _appPassword);
+    const auto credentials = new HttpCredentialsGui(_userId, _appPassword, QByteArray(), QByteArray());
     _account = AccountManager::createAccount();
 
     _account->setCredentials(credentials);
@@ -330,23 +330,10 @@ void AccountSetupFromCommandLineJob::printAccountSetupFromCommandLineStatusAndEx
 
 void AccountSetupFromCommandLineJob::fetchUserName()
 {
-    const auto fetchUserNameJob = new JsonApiJob(_account, QStringLiteral("/ocs/v1.php/cloud/user"));
-    connect(fetchUserNameJob, &JsonApiJob::jsonReceived, this, [this](const QJsonDocument &json, int statusCode) {
-        sender()->deleteLater();
-
-        if (statusCode != 100) {
-            printAccountSetupFromCommandLineStatusAndExit("Could not fetch username.", true);
-            return;
-        }
-
-        const auto objData = json.object().value("ocs").toObject().value("data").toObject();
-        const auto userId = objData.value("id").toString("");
-        const auto displayName = objData.value("display-name").toString("");
-        _account->setDavUser(userId);
-        _account->setDavDisplayName(displayName);
-
-        checkLastModifiedWithPropfind();
-    });
-    fetchUserNameJob->start();
+    // linchange has no OCS user endpoint: the account address the caller
+    // passed is the DAV user, and the application password is the secret.
+    _account->setDavUser(_userId);
+    _account->setDavDisplayName(_userId);
+    checkLastModifiedWithPropfind();
 }
 }

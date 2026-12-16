@@ -201,3 +201,7 @@ theme.qrc
 # Nix
 result
 flake.lock
+
+# Packaging output
+artifacts/
+build/

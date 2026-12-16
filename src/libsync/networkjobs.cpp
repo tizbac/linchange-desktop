@@ -474,6 +474,26 @@ void LsColJob::propertyMapToRemoteInfo(const QMap<QString, QString> &map, Remote
         }
     }
 
+    // linchange speaks plain RFC 4918 WebDAV: it does not publish Nextcloud's
+    // oc:fileid or oc:permissions. The drive authorizes the whole account and
+    // enforces folder grants on the server, so the client treats every listed
+    // entry as read/write, and the ETag is the document identity it needs.
+    if (result.remotePerm.isNull()) {
+        RemotePermissions full;
+        full.setPermission(RemotePermissions::CanRead);
+        full.setPermission(RemotePermissions::CanWrite);
+        full.setPermission(RemotePermissions::CanDelete);
+        full.setPermission(RemotePermissions::CanRename);
+        full.setPermission(RemotePermissions::CanMove);
+        full.setPermission(RemotePermissions::CanAddFile);
+        full.setPermission(RemotePermissions::CanAddSubDirectories);
+        full.setPermission(RemotePermissions::CanReshare);
+        result.remotePerm = full;
+    }
+    if (result.fileId.isEmpty() && !result.etag.isEmpty()) {
+        result.fileId = result.etag;
+    }
+
     if (result.isDirectory && map.contains("size"_L1)) {
         result.sizeOfFolder = map.value("size"_L1).toInt();
     }
@@ -575,12 +595,14 @@ bool LsColJob::finished()
 /*********************************************************************************************/
 
 namespace {
-    const char statusphpC[] = "status.php";
-    const char nextcloudDirC[] = "nextcloud/";
+// linchange has no status.php. The WebDAV root is the endpoint that tells
+// us a server is here: unauthenticated it answers 401 with a Basic
+// challenge, which is exactly what an application-password login needs.
+const char webdavRootC[] = "webdav";
 }
 
 CheckServerJob::CheckServerJob(AccountPtr account, QObject *parent)
-    : AbstractNetworkJob(account, QLatin1String(statusphpC), parent)
+    : AbstractNetworkJob(account, QLatin1String(webdavRootC), parent)
 {
     setIgnoreCredentialFailure(true);
     connect(this, &AbstractNetworkJob::redirected,
@@ -590,7 +612,7 @@ CheckServerJob::CheckServerJob(AccountPtr account, QObject *parent)
 void CheckServerJob::start()
 {
     _serverUrl = account()->url();
-    sendRequest("GET", Utility::concatUrlPath(_serverUrl, path()));
+    sendRequest("PROPFIND", Utility::concatUrlPath(_serverUrl, path()));
     connect(reply(), &QNetworkReply::metaDataChanged, this, &CheckServerJob::metaDataChangedSlot);
     connect(reply(), &QNetworkReply::encrypted, this, &CheckServerJob::encryptedSlot);
     AbstractNetworkJob::start();
@@ -642,18 +664,17 @@ void CheckServerJob::encryptedSlot()
 
 void CheckServerJob::slotRedirected(QNetworkReply *reply, const QUrl &targetUrl, int redirectCount)
 {
-    QByteArray slashStatusPhp("/");
-    slashStatusPhp.append(statusphpC);
+    const QByteArray slashWebdav("/");
+    const QByteArray davRoot = slashWebdav + webdavRootC;
 
     int httpCode = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
     QString path = targetUrl.path();
     if ((httpCode == 301 || httpCode == 308) // permanent redirection
         && redirectCount == _permanentRedirects // don't apply permanent redirects after a temporary one
-        && path.endsWith(slashStatusPhp)) {
+        && path.endsWith(QString::fromLatin1(davRoot))) {
         _serverUrl = targetUrl;
-        _serverUrl.setPath(path.left(path.size() - slashStatusPhp.size()));
-        qCInfo(lcCheckServerJob) << "status.php was permanently redirected to"
-                                 << targetUrl << "new server url is" << _serverUrl;
+        _serverUrl.setPath(path.left(path.size() - davRoot.size()));
+        qCInfo(lcCheckServerJob) << "WebDAV root was permanently redirected to" << targetUrl << "new server url is" << _serverUrl;
         ++_permanentRedirects;
     }
 }
@@ -675,36 +696,29 @@ bool CheckServerJob::finished()
 
     mergeSslConfigurationForSslButton(reply()->sslConfiguration(), account());
 
-    // The server installs to /owncloud. Let's try that if the file wasn't found
-    // at the original location
-    if ((reply()->error() == QNetworkReply::ContentNotFoundError) && (!_subdirFallback)) {
-        _subdirFallback = true;
-        setPath(QLatin1String(nextcloudDirC) + QLatin1String(statusphpC));
-        start();
-        qCInfo(lcCheckServerJob) << "Retrying with" << reply()->url();
-        return false;
-    }
-
-    QByteArray body = reply()->peek(4 * 1024);
     int httpStatus = reply()->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-    if (body.isEmpty() || httpStatus != 200) {
-        qCWarning(lcCheckServerJob) << "error: status.php replied " << httpStatus << body;
-        Q_EMIT instanceNotFound(reply());
-    } else {
-        QJsonParseError error{};
-        auto status = QJsonDocument::fromJson(body, &error);
-        // empty or invalid response
-        if (error.error != QJsonParseError::NoError || status.isNull()) {
-            qCWarning(lcCheckServerJob) << "status.php from server is not valid JSON!" << body << reply()->request().url() << error.errorString();
-        }
+    const auto wwwAuthenticate = reply()->rawHeader("WWW-Authenticate");
+    const auto error = reply()->error();
 
-        qCInfo(lcCheckServerJob) << "status.php returns: " << status << " " << reply()->error() << " Reply: " << reply();
-        if (status.object().contains("installed")) {
-            Q_EMIT instanceFound(_serverUrl, status.object());
+    // an unauthenticated PROPFIND is answered with a Basic challenge; that is
+    // the normal answer from a linchange server and proves the WebDAV root is
+    // there. A 207 means the request was already authorized (cookies/proxy),
+    // and a 405 is still an existing DAV endpoint. Anything else is not a
+    // linchange drive.
+    if (httpStatus == 401 || httpStatus == 403) {
+        if (wwwAuthenticate.toLower().startsWith("basic")) {
+            qCInfo(lcCheckServerJob) << "found a linchange WebDAV root at" << reply()->url();
+            Q_EMIT instanceFound(_serverUrl, QJsonObject{});
         } else {
-            qCWarning(lcCheckServerJob) << "No proper answer on " << reply()->url();
+            qCWarning(lcCheckServerJob) << "WebDAV root requires an unsupported auth scheme:" << wwwAuthenticate;
             Q_EMIT instanceNotFound(reply());
         }
+    } else if (httpStatus == 207 || httpStatus == 200 || httpStatus == 405) {
+        qCInfo(lcCheckServerJob) << "WebDAV root replied" << httpStatus << "at" << reply()->url();
+        Q_EMIT instanceFound(_serverUrl, QJsonObject{});
+    } else {
+        qCWarning(lcCheckServerJob) << "error: WebDAV root replied" << httpStatus << error << reply()->url();
+        Q_EMIT instanceNotFound(reply());
     }
     return true;
 }
@@ -712,7 +726,7 @@ bool CheckServerJob::finished()
 /*********************************************************************************************/
 
 CheckRedirectCostFreeUrlJob::CheckRedirectCostFreeUrlJob(const AccountPtr &account, QObject *parent)
-    : AbstractNetworkJob(account, QLatin1String(statusphpC), parent)
+    : AbstractNetworkJob(account, QLatin1String(webdavRootC), parent)
 {
     setIgnoreCredentialFailure(true);
 }
@@ -1177,80 +1191,15 @@ DetermineAuthTypeJob::DetermineAuthTypeJob(AccountPtr account, QObject *parent)
 
 void DetermineAuthTypeJob::start()
 {
-    qCInfo(lcDetermineAuthTypeJob) << "Determining auth type for" << _account->davUrl();
-
-    QNetworkRequest req;
-    // Prevent HttpCredentialsAccessManager from setting an Authorization header.
-    req.setAttribute(AbstractCredentials::DontAddCredentialsAttribute, true);
-    // Don't reuse previous auth credentials
-    req.setAttribute(QNetworkRequest::AuthenticationReuseAttribute, QNetworkRequest::Manual);
-
-    // Start two parallel requests
-
-    // 1. determines whether it's a basic auth server
-    auto get = _account->sendRequest("GET", _account->url(), req);
-
-    // 2. checks the HTTP auth method.
-    auto propfind = _account->sendRequest("PROPFIND", _account->davUrl(), req);
-
-    get->setTimeout(30 * 1000);
-    propfind->setTimeout(30 * 1000);
-    get->setIgnoreCredentialFailure(true);
-    propfind->setIgnoreCredentialFailure(true);
-
-    connect(get, &SimpleNetworkJob::finishedSignal, this, [this, get]() {
-        const auto reply = get->reply();
-        const auto wwwAuthenticateHeader = reply->rawHeader("WWW-Authenticate");
-        if (reply->error() == QNetworkReply::AuthenticationRequiredError
-            && (wwwAuthenticateHeader.startsWith("Basic") || wwwAuthenticateHeader.startsWith("Bearer"))) {
-            _resultGet = Basic;
-        } else {
-            _resultGet = LoginFlowV2;
-        }
-        if (_account->isPublicShareLink()) {
-            _resultGet = Basic;
-        }
-        _getDone = true;
-        checkAllDone();
-    });
-    connect(propfind, &SimpleNetworkJob::finishedSignal, this, [this](QNetworkReply *reply) {
-        auto authChallenge = reply->rawHeader("WWW-Authenticate").toLower();
-
-        if (authChallenge.isEmpty()) {
-            qCWarning(lcDetermineAuthTypeJob) << "Did not receive WWW-Authenticate reply to auth-test PROPFIND";
-        } else {
-            qCWarning(lcDetermineAuthTypeJob) << "Unknown WWW-Authenticate reply to auth-test PROPFIND:" << authChallenge;
-        }
-        _resultPropfind = Basic;
-        _propfindDone = true;
-        checkAllDone();
-    });
+    // linchange only offers HTTP Basic with an application password: there is
+    // no login-flow, OCS discovery or browser round trip to negotiate.
+    qCInfo(lcDetermineAuthTypeJob) << "linchange uses Basic auth for" << _account->davUrl();
+    Q_EMIT authType(Basic);
+    deleteLater();
 }
 
 void DetermineAuthTypeJob::checkAllDone()
 {
-    if (!_getDone || !_propfindDone) {
-        return;
-    }
-
-    Q_ASSERT(_resultGet != NoAuthType);
-    Q_ASSERT(_resultPropfind != NoAuthType);
-
-    auto result = _resultPropfind;
-
-    if (_account->serverVersionInt() >= Account::makeServerVersion(16, 0, 0)) {
-        result = LoginFlowV2;
-    }
-
-    // If we determined that a simple get gave us an authentication required error
-    // then the server enforces basic auth and we got no choice but to use this
-    if (_resultGet == Basic) {
-        result = Basic;
-    }
-
-    qCInfo(lcDetermineAuthTypeJob) << "Auth type for" << _account->davUrl() << "is" << result;
-    Q_EMIT authType(result);
-    deleteLater();
 }
 
 SimpleNetworkJob::SimpleNetworkJob(AccountPtr account, QObject *parent)

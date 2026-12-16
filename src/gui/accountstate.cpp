@@ -591,6 +591,9 @@ std::unique_ptr<QSettings> AccountState::settings()
 }
 
 void AccountState::fetchNavigationApps(){
+    // linchange has no Nextcloud app navigation (OCS); the client and the web
+    // UI are the whole product, so there is nothing to fetch.
+    return;
     auto *job = new OcsNavigationAppsJob(_account);
     job->addRawHeader("If-None-Match", navigationAppsEtagResponseHeader());
     connect(job, &OcsNavigationAppsJob::appsJobFinished, this, &AccountState::slotNavigationAppsFetched);
