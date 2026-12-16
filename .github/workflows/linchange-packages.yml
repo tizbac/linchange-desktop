@@ -41,8 +41,8 @@ jobs:
             python "$env:CRAFT_MASTER_LOCATION\CraftMaster.py" --config "$env:CRAFT_MASTER_CONFIG" --target $env:CRAFT_TARGET -c $args
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
-          craft --add-blueprint-repository "https://github.com/nextcloud/craft-blueprints-kde.git|stable-35.0-qt-6.11.2|"
-          craft --add-blueprint-repository "https://github.com/nextcloud/craft-blueprints-nextcloud.git|stable-35.0-qt-6.11.2|"
+          craft --add-blueprint-repository "https://github.com/nextcloud/craft-blueprints-kde.git|stable-35.0|"
+          craft --add-blueprint-repository "https://github.com/nextcloud/craft-blueprints-nextcloud.git|stable-35.0|"
           craft --install-deps nextcloud-client
           craft libs/qt6/qthttpserver
           craft --src-dir ${{ github.workspace }} nextcloud-client
@@ -105,6 +105,7 @@ jobs:
             extra-cmake-modules \
             qt6-base-dev qt6-base-dev-tools qt6-declarative-dev qt6-svg-dev \
             qt6-websockets-dev qt6-tools-dev qt6-tools-dev-tools \
+            qtkeychain-qt6-dev libcloudproviders-dev \
             libkf6coreaddons-dev libkf6dbusaddons-dev libkf6guiaddons-dev \
             libkf6archive-dev libkdsingleapplication-qt6-dev \
             libssl-dev zlib1g-dev libsqlite3-dev libp11-dev \
@@ -144,7 +145,8 @@ jobs:
           pacman -Sy --noconfirm --needed \
             base-devel git cmake ninja extra-cmake-modules \
             qt6-base qt6-svg qt6-tools qt6-websockets qt6-declarative qt6-5compat \
-            karchive kdsingleapplication libp11 openssl zlib sqlite inotify-tools
+            karchive kdsingleapplication qtkeychain-qt6 libp11 openssl zlib sqlite inotify-tools \
+            libcloudproviders
       - uses: actions/checkout@v4
         with:
           fetch-depth: 1

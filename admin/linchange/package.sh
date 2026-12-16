@@ -47,7 +47,7 @@ Section: utils
 Priority: optional
 Architecture: $(dpkg --print-architecture)
 Maintainer: Linchange <admin@linchange.example>
-Depends: libqt6core6, libqt6gui6, libqt6widgets6, libqt6network6, libqt6svg6, libqt6qml6, libqt6quick6, libqt6quickwidgets6, libqt6xml6, libqt6sql6, libqt6websockets6, libkf6archive6, libkf6coreaddons6, libkf6dbusaddons6, kdsingleapplication
+Depends: libqt6core6, libqt6gui6, libqt6widgets6, libqt6network6, libqt6svg6, libqt6qml6, libqt6quick6, libqt6quickwidgets6, libqt6xml6, libqt6sql6, libqt6websockets6, libqt6keychain1, libkf6archive6, libkf6coreaddons6, libkf6dbusaddons6, libkdsingleapplication-qt6-1.0
 Description: Linchange desktop file synchronisation client
  Linchange Desktop synchronises a Linchange drive over WebDAV, signing in
  with an application password. It is a fork of the Nextcloud desktop client
@@ -66,7 +66,7 @@ pkgdesc = Linchange desktop file synchronisation client
 url = https://github.com/linchange/linchange
 arch = ${ARCH}
 license = GPL-3.0-or-later
-depends = qt6-base qt6-svg qt6-declarative qt6-websockets qt6-tools karchive kdsingleapplication
+depends = qt6-base qt6-svg qt6-declarative qt6-websockets qt6-tools qtkeychain-qt6 karchive kdsingleapplication
 provides = linchange-desktop
 EOF
         (cd "$STAGE" && tar --zstd -cf "$ARTIFACTS/${name}.pkg.tar.zst" .PKGINFO etc usr)
