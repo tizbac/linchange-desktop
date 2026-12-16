@@ -23,7 +23,7 @@ jobs:
       CRAFT_MASTER_CONFIG: ${{ github.workspace }}\craftmaster.ini
       PYTHON_VERSION: "3.12"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 1
 
@@ -69,7 +69,7 @@ jobs:
       # a normal Ubuntu 24.04 GitHub runner.
       image: ghcr.io/nextcloud/continuous-integration-client-qt6:client-sid-6.10.2-4
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 1
       - name: Configure and compile
@@ -112,7 +112,7 @@ jobs:
             libssl-dev zlib1g-dev libsqlite3-dev libp11-dev \
             libdbus-1-dev libglib2.0-dev \
             libfuse3-dev nlohmann-json3-dev
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 1
       - name: Configure and compile
@@ -149,7 +149,7 @@ jobs:
             qt6-base qt6-svg qt6-tools qt6-websockets qt6-declarative qt6-5compat \
             karchive kdsingleapplication qtkeychain-qt6 libp11 openssl zlib sqlite inotify-tools \
             libcloudproviders
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 1
       - name: Configure and compile
