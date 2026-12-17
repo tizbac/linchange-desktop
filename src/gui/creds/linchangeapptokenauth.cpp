@@ -110,16 +110,21 @@ void LinchangeAppTokenAuth::slotStartReply()
         Q_EMIT failed(tr("The Linchange server's approval answer is incomplete."));
         return;
     }
-    // The approval page is chosen by the server the person configured, so it is
-    // trusted. A server behind a public address returns an absolute URL there,
-    // which may legitimately differ from the address typed here (a local
-    // Docker server reached as 127.0.0.1 while configured as localhost); a
-    // server without a public address returns a path relative to itself.
-    // Resolve either form and only insist on a web address.
-    QUrl page(_verificationUrl);
-    if (page.scheme().isEmpty() && page.host().isEmpty()) {
-        page = _server.resolved(page);
+    // The approval page is served by the very server this client is talking to,
+    // but the address in the answer is the server's configured public address,
+    // which may differ from the address typed here (a local Docker server
+    // reached as 127.0.0.1 while configured as localhost or https). Keep the
+    // server's own path and query — the approval page and its code — and put
+    // them on the origin the client reached, so the page is always reachable.
+    const QUrl returned(_verificationUrl);
+    QString path = returned.path();
+    if (path.isEmpty()) {
+        path = QLatin1String("/");
     }
+    const QString query = returned.query(QUrl::FullyEncoded);
+    QUrl page = _server;
+    page.setPath(path);
+    page.setQuery(query);
     if (page.scheme() != QLatin1String("http") && page.scheme() != QLatin1String("https")) {
         Q_EMIT failed(tr("The Linchange server's approval page is not a web address."));
         return;
