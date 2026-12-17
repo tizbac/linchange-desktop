@@ -262,6 +262,8 @@ set(client_SRCS
     creds/httpcredentialsgui.cpp
     creds/flow2auth.h
     creds/flow2auth.cpp
+    creds/linchangeapptokenauth.h
+    creds/linchangeapptokenauth.cpp
     creds/webflowcredentials.h
     creds/webflowcredentials.cpp
     wizard/accountwizardcontroller.h

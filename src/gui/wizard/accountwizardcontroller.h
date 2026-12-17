@@ -20,6 +20,7 @@
 #include "accountfwd.h"
 #include "configfile.h"
 #include "creds/flow2auth.h"
+#include "creds/linchangeapptokenauth.h"
 #include "networkjobs.h"
 
 class QNetworkReply;
@@ -93,6 +94,8 @@ class AccountWizardController : public QObject
     Q_PROPERTY(QString basicAuthUser READ basicAuthUser WRITE setBasicAuthUser NOTIFY basicAuthChanged)
     Q_PROPERTY(QString basicAuthPassword READ basicAuthPassword WRITE setBasicAuthPassword NOTIFY basicAuthChanged)
     Q_PROPERTY(bool basicAuthValid READ basicAuthValid NOTIFY basicAuthChanged)
+    Q_PROPERTY(QString appTokenStatus READ appTokenStatus NOTIFY appTokenStatusChanged)
+    Q_PROPERTY(bool appTokenBusy READ appTokenBusy NOTIFY appTokenBusyChanged)
     Q_PROPERTY(bool publicShareSetup READ publicShareSetup NOTIFY publicShareSetupChanged)
     Q_PROPERTY(QString appName READ appName CONSTANT)
     Q_PROPERTY(QString serverUrlPlaceholder READ serverUrlPlaceholder CONSTANT)
@@ -186,6 +189,8 @@ public:
     [[nodiscard]] QString basicAuthPassword() const;
     void setBasicAuthPassword(const QString &password);
     [[nodiscard]] bool basicAuthValid() const;
+    [[nodiscard]] QString appTokenStatus() const;
+    [[nodiscard]] bool appTokenBusy() const;
     [[nodiscard]] bool publicShareSetup() const;
     [[nodiscard]] QString appName() const;
     [[nodiscard]] QString serverUrlPlaceholder() const;
@@ -199,6 +204,7 @@ public:
 
     Q_INVOKABLE void submitServerUrl();
     Q_INVOKABLE void submitBasicAuth();
+    Q_INVOKABLE void requestApplicationPassword();
     Q_INVOKABLE void openBrowserLogin();
     Q_INVOKABLE void copyLoginLink();
     Q_INVOKABLE void openSignup();
@@ -248,6 +254,8 @@ Q_SIGNALS:
     void askBeforeExternalStorageChanged();
     void proxySettingsChanged();
     void basicAuthChanged();
+    void appTokenStatusChanged();
+    void appTokenBusyChanged();
     void publicShareSetupChanged();
     void finished(int result);
     void advancedOptionsRequested();
@@ -266,6 +274,9 @@ private Q_SLOTS:
     void slotDetermineAuthType();
     void slotFlow2AuthResult(OCC::Flow2Auth::Result result, const QString &errorString, const QString &user, const QString &appPassword);
     void slotFlow2StatusChanged(OCC::Flow2Auth::PollStatus status, int secondsLeft);
+    void slotAppTokenFinished(const QString &user, const QString &appPassword);
+    void slotAppTokenFailed(const QString &error);
+    void slotAppTokenStatus(const QString &status);
     void slotAuthError(QNetworkReply *reply);
     void slotRemoteFolderExists(QNetworkReply *reply);
     void slotCreateRemoteFolderFinished(QNetworkReply *reply);
@@ -351,6 +362,9 @@ private:
     ClientCertificatePicker _clientCertificatePicker;
     QPointer<QWindow> _window;
     std::unique_ptr<Flow2Auth> _flow2Auth;
+    std::unique_ptr<LinchangeAppTokenAuth> _appTokenAuth;
+    QString _appTokenStatus;
+    bool _appTokenBusy = false;
     QPointer<JsonApiJob> _capabilitiesJob;
     QPointer<SelectiveSyncDialog> _selectiveSyncDialog;
     enum class ProxyAuthentication {

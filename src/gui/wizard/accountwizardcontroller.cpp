@@ -701,6 +701,16 @@ bool AccountWizardController::basicAuthValid() const
     return !_basicAuthUser.isEmpty();
 }
 
+QString AccountWizardController::appTokenStatus() const
+{
+    return _appTokenStatus;
+}
+
+bool AccountWizardController::appTokenBusy() const
+{
+    return _appTokenBusy;
+}
+
 bool AccountWizardController::publicShareSetup() const
 {
     return _publicShareSetup;
@@ -834,6 +844,57 @@ void AccountWizardController::submitBasicAuth()
     setUserDisplayName(_basicAuthUser);
     setAvatarUrl({});
     testOwnCloudConnect();
+}
+
+void AccountWizardController::requestApplicationPassword()
+{
+    if (_appTokenBusy || !_account) {
+        return;
+    }
+    const auto normalizedServerUrl = normalizeServerUrlInput(_serverUrl);
+    const auto url = QUrl(normalizedServerUrl, QUrl::StrictMode);
+    if (!url.isValid() || url.host().isEmpty()) {
+        setErrorText(tr("Server address does not seem to be valid"));
+        return;
+    }
+    ensureAccount();
+    _appTokenAuth = std::make_unique<LinchangeAppTokenAuth>(url, appName() + QStringLiteral(" on this computer"), this);
+    connect(_appTokenAuth.get(), &LinchangeAppTokenAuth::statusChanged, this, &AccountWizardController::slotAppTokenStatus);
+    connect(_appTokenAuth.get(), &LinchangeAppTokenAuth::finished, this, &AccountWizardController::slotAppTokenFinished, Qt::QueuedConnection);
+    connect(_appTokenAuth.get(), &LinchangeAppTokenAuth::failed, this, &AccountWizardController::slotAppTokenFailed, Qt::QueuedConnection);
+    _appTokenBusy = true;
+    Q_EMIT appTokenBusyChanged();
+    setErrorText({});
+    _appTokenAuth->start();
+}
+
+void AccountWizardController::slotAppTokenStatus(const QString &status)
+{
+    if (_appTokenStatus == status) {
+        return;
+    }
+    _appTokenStatus = status;
+    Q_EMIT appTokenStatusChanged();
+}
+
+void AccountWizardController::slotAppTokenFinished(const QString &user, const QString &appPassword)
+{
+    _appTokenBusy = false;
+    Q_EMIT appTokenBusyChanged();
+    _appTokenAuth.reset();
+    // The approval produced an application password: fill the credentials and
+    // sign in with them, exactly as if the person had typed them.
+    setBasicAuthUser(user);
+    setBasicAuthPassword(appPassword);
+    submitBasicAuth();
+}
+
+void AccountWizardController::slotAppTokenFailed(const QString &error)
+{
+    _appTokenBusy = false;
+    Q_EMIT appTokenBusyChanged();
+    _appTokenAuth.reset();
+    setErrorText(error);
 }
 
 void AccountWizardController::startServerCheck(const QUrl &serverUrl)

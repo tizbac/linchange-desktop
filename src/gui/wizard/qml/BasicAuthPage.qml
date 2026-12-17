@@ -58,6 +58,27 @@ ColumnLayout {
         onAccepted: root.controller.submitBasicAuth()
     }
 
+    RowLayout {
+        visible: !root.controller.publicShareSetup
+        Layout.fillWidth: true
+        spacing: 8
+
+        WizardButton {
+            enabled: !root.controller.appTokenBusy && !root.controller.busy
+            text: qsTr("Get application password in browser")
+            onClicked: root.controller.requestApplicationPassword()
+        }
+
+        EnforcedPlainTextLabel {
+            visible: root.controller.appTokenStatus !== ""
+            text: root.controller.appTokenStatus
+            color: root.hintTextColor
+            font.pixelSize: Style.pixelSize + 1
+            Layout.fillWidth: true
+            wrapMode: Text.WordWrap
+        }
+    }
+
     EnforcedPlainTextLabel {
         visible: root.controller.errorText !== ""
         text: root.controller.errorText
