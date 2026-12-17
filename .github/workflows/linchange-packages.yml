@@ -61,7 +61,7 @@ jobs:
           Copy-Item "${{ env.CRAFT_TARGET }}\bin\linchange-desktop.exe" -Destination dist
           Get-ChildItem "${{ env.CRAFT_TARGET }}\bin\*.dll" | Copy-Item -Destination dist
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: linchange-windows
           path: dist/
@@ -92,7 +92,7 @@ jobs:
         run: |
           ./admin/linchange/package.sh deb build
           ./admin/linchange/package.sh tgz build
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: linchange-ubuntu-24.04
           path: artifacts/
@@ -137,7 +137,7 @@ jobs:
         run: |
           ./admin/linchange/package.sh deb build
           ./admin/linchange/package.sh tgz build
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: linchange-debian-trixie
           path: artifacts/
@@ -172,7 +172,7 @@ jobs:
         run: |
           ./admin/linchange/package.sh arch build
           ./admin/linchange/package.sh tgz build
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: linchange-arch
           path: artifacts/
