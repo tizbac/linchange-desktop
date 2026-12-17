@@ -13,6 +13,13 @@ on:
 permissions:
   contents: read
 
+# One build per branch at a time. A newer push cancels the in-progress run for
+# the same ref instead of letting two long builds overlap and both be stopped
+# half-way; the newest commit is always the one that runs to completion.
+concurrency:
+  group: linchange-packages-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   windows:
     name: Windows package
