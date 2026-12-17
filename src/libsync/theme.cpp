@@ -303,7 +303,13 @@ QIcon Theme::themeIcon(const QString &name, bool sysTray) const
     if (cached.isNull()) {
         if (QIcon::hasThemeIcon(name)) {
             // use from theme
-            return cached = QIcon::fromTheme(name);
+            const QIcon themed = QIcon::fromTheme(name);
+            if (!themed.isNull()) {
+                return cached = themed;
+            }
+            // A missing or broken icon theme can report an icon as present yet hand
+            // back nothing, which shows up as blank tray space. Fall through to the
+            // icon bundled in the resources instead.
         }
 
         const QString svgName = QString(Theme::themePrefix) + QString::fromLatin1("%1/%2.svg").arg(flavor).arg(name);
