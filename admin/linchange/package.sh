@@ -59,18 +59,26 @@ EOF
         echo "$ARTIFACTS/${name}.deb"
         ;;
     arch)
-        cat >"$STAGE/.PKGINFO" <<EOF
-pkgname = linchange-desktop
-pkgver = ${VERSION}
-pkgdesc = Linchange desktop file synchronisation client
-url = https://github.com/linchange/linchange
-arch = ${ARCH}
-license = GPL-3.0-or-later
-depends = qt6-base qt6-svg qt6-declarative qt6-websockets qt6-tools qtkeychain-qt6 karchive kdsingleapplication
-provides = linchange-desktop
-EOF
-        (cd "$STAGE" && tar --zstd -cf "$ARTIFACTS/${name}.pkg.tar.zst" .PKGINFO etc usr)
-        echo "$ARTIFACTS/${name}.pkg.tar.zst"
+        # pacman reads .PKGINFO, not the file name. The version field must carry
+        # a package release (version-rel) and dependencies use the singular
+        # "depend" key, one per line; a bare version or a "depends" key makes
+        # libalpm reject the package.
+        REL=1
+        {
+            echo "pkgname = linchange-desktop"
+            echo "pkgver = ${VERSION}-${REL}"
+            echo "pkgdesc = Linchange desktop file synchronisation client"
+            echo "url = https://github.com/linchange/linchange"
+            echo "builddate = $(date +%s)"
+            echo "arch = ${ARCH}"
+            echo "license = GPL-3.0-or-later"
+            for dep in qt6-base qt6-svg qt6-declarative qt6-websockets qt6-tools qtkeychain-qt6 karchive kdsingleapplication; do
+                echo "depend = $dep"
+            done
+            echo "provides = linchange-desktop"
+        } >"$STAGE/.PKGINFO"
+        (cd "$STAGE" && tar --zstd -cf "$ARTIFACTS/${name}-${REL}.pkg.tar.zst" .PKGINFO etc usr)
+        echo "$ARTIFACTS/${name}-${REL}.pkg.tar.zst"
         ;;
     *)
         echo "package.sh: unknown format $FORMAT (tgz, deb or arch)" >&2
