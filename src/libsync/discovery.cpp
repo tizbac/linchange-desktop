@@ -862,7 +862,12 @@ void ProcessDirectoryJob::processFileAnalyzeRemoteInfo(const SyncFileItemPtr &it
 
     // Check for missing server data
     {
-        if (serverEntry.size == -1 || serverEntry.remotePerm.isNull() || serverEntry.etag.isEmpty() || serverEntry.fileId.isEmpty()) {
+        // linchange serves plain RFC 4918 WebDAV: collections carry no
+        // getcontentlength and no getetag, so a directory cannot be held to the
+        // Nextcloud file checks. Being listed with a resolution of permissions is
+        // enough for a directory; its contents are discovered by listing it.
+        const bool missingFileData = serverEntry.size == -1 || serverEntry.etag.isEmpty() || serverEntry.fileId.isEmpty();
+        if (serverEntry.remotePerm.isNull() || (!serverEntry.isDirectory && missingFileData)) {
             qCWarning(lcDisco) << "The response provided by the server is missing data:"
                                << "- serverEntry.name:" << serverEntry.name
                                << "- serverEntry.size:" << serverEntry.size

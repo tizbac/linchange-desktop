@@ -493,6 +493,11 @@ void LsColJob::propertyMapToRemoteInfo(const QMap<QString, QString> &map, Remote
     if (result.fileId.isEmpty() && !result.etag.isEmpty()) {
         result.fileId = result.etag;
     }
+    if (result.fileId.isEmpty()) {
+        // Collections have no ETag on linchange; the listed name is a stable
+        // enough identity for discovery to track the directory.
+        result.fileId = result.name.toUtf8();
+    }
 
     if (result.isDirectory && map.contains("size"_L1)) {
         result.sizeOfFolder = map.value("size"_L1).toInt();
