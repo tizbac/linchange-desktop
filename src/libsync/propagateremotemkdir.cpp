@@ -139,9 +139,29 @@ void PropagateRemoteMkdir::finalizeMkColJob(QNetworkReply::NetworkError err, con
     propfindJob->setProperties({QByteArrayLiteral("http://owncloud.org/ns:share-types"), QByteArrayLiteral("http://owncloud.org/ns:permissions"), QByteArrayLiteral("http://nextcloud.org/ns:is-mount-root")});
     connect(propfindJob, &PropfindJob::result, this, [this, jobPath](const QVariantMap &result){
         propagator()->_activeJobList.removeOne(this);
-        _item->_remotePerm = RemotePermissions::fromServerString(result.value(QStringLiteral("permissions")).toString(),
-                                                                 propagator()->account()->serverHasMountRootProperty() ? RemotePermissions::MountedPermissionAlgorithm::UseMountRootProperty : RemotePermissions::MountedPermissionAlgorithm::WildGuessMountedSubProperty,
-                                                                 result);
+        // linchange speaks plain WebDAV and does not publish oc:permissions. When the
+        // server reports none, treat the folder as fully accessible — the same fallback
+        // LsColJob::propertyMapToRemoteInfo applies during discovery. Feeding the empty
+        // string to fromServerString would violate its CanRead invariant and abort.
+        const auto permValue = result.value(QStringLiteral("permissions")).toString();
+        if (permValue.isEmpty()) {
+            RemotePermissions full;
+            full.setPermission(RemotePermissions::CanRead);
+            full.setPermission(RemotePermissions::CanWrite);
+            full.setPermission(RemotePermissions::CanDelete);
+            full.setPermission(RemotePermissions::CanRename);
+            full.setPermission(RemotePermissions::CanMove);
+            full.setPermission(RemotePermissions::CanAddFile);
+            full.setPermission(RemotePermissions::CanAddSubDirectories);
+            full.setPermission(RemotePermissions::CanReshare);
+            _item->_remotePerm = full;
+        } else {
+            _item->_remotePerm = RemotePermissions::fromServerString(permValue,
+                                                                     propagator()->account()->serverHasMountRootProperty()
+                                                                         ? RemotePermissions::MountedPermissionAlgorithm::UseMountRootProperty
+                                                                         : RemotePermissions::MountedPermissionAlgorithm::WildGuessMountedSubProperty,
+                                                                     result);
+        }
 
         _item->_sharedByMe = !result.value(QStringLiteral("share-types")).toString().isEmpty();
         _item->_isShared = _item->_remotePerm.hasPermission(RemotePermissions::IsShared) || _item->_sharedByMe;
