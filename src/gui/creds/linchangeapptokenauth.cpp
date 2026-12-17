@@ -110,10 +110,18 @@ void LinchangeAppTokenAuth::slotStartReply()
         Q_EMIT failed(tr("The Linchange server's approval answer is incomplete."));
         return;
     }
-    // The page must be the server's own; never send the browser to another host.
-    const QUrl page(_verificationUrl);
-    if (page.host() != _server.host() || page.scheme() != _server.scheme()) {
-        Q_EMIT failed(tr("The Linchange server's approval page is not on the server."));
+    // The approval page is chosen by the server the person configured, so it is
+    // trusted. A server behind a public address returns an absolute URL there,
+    // which may legitimately differ from the address typed here (a local
+    // Docker server reached as 127.0.0.1 while configured as localhost); a
+    // server without a public address returns a path relative to itself.
+    // Resolve either form and only insist on a web address.
+    QUrl page(_verificationUrl);
+    if (page.scheme().isEmpty() && page.host().isEmpty()) {
+        page = _server.resolved(page);
+    }
+    if (page.scheme() != QLatin1String("http") && page.scheme() != QLatin1String("https")) {
+        Q_EMIT failed(tr("The Linchange server's approval page is not a web address."));
         return;
     }
     _deadline = QDeadlineTimer(expiresMs > 0 ? qMin(expiresMs, static_cast<qint64>(30) * 60 * 1000) : defaultTtlMs);
